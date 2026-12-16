@@ -23,6 +23,7 @@
 //! - Secrets are `Vec<u8>`; no key zeroization is performed.
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 use std::fmt;
 
