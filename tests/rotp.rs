@@ -336,3 +336,87 @@ fn error_display_strings() {
         "invalid period: must be at least 1 second"
     );
 }
+
+#[test]
+fn getters_and_algorithm_display() {
+    let totp = Totp::builder(RFC_SECRET)
+        .digits(8)
+        .period(45)
+        .algorithm(Algorithm::Sha512)
+        .build()
+        .unwrap();
+    assert_eq!(totp.digits(), 8);
+    assert_eq!(totp.period(), 45);
+    assert_eq!(totp.algorithm(), Algorithm::Sha512);
+    let hotp = Hotp::builder(RFC_SECRET)
+        .digits(7)
+        .algorithm(Algorithm::Sha256)
+        .build()
+        .unwrap();
+    assert_eq!(hotp.digits(), 7);
+    assert_eq!(hotp.algorithm(), Algorithm::Sha256);
+    assert_eq!(Algorithm::Sha1.as_str(), "SHA1");
+    assert_eq!(Algorithm::Sha256.as_str(), "SHA256");
+    assert_eq!(Algorithm::Sha512.as_str(), "SHA512");
+    assert_eq!(Algorithm::Sha1.to_string(), "SHA1");
+    assert_eq!(Algorithm::Sha512.to_string(), "SHA512");
+}
+
+#[test]
+fn verify_rejects_non_ascii_digits_and_wrong_lengths() {
+    let totp = Totp::new(RFC_SECRET);
+    let code = totp.generate_at(59);
+    assert_eq!(code, "287082");
+    assert!(!totp.verify_at("２８７０８２", 59, 0));
+    assert!(!totp.verify_at("٢٨٧٠٨٢", 59, 0));
+    assert!(!totp.verify_at("", 59, 0));
+    assert!(!totp.verify_at(&code[..5], 59, 0));
+    assert!(!totp.verify_at(&format!("{code}0"), 59, 0));
+    assert!(totp.verify_at(&format!("  {code}\t"), 59, 0));
+}
+
+#[test]
+fn drift_at_counter_zero_checks_forward_steps_without_underflow() {
+    let totp = Totp::builder(RFC_SECRET).period(1).build().unwrap();
+    let code0 = totp.generate_at(0);
+    let code5 = totp.generate_at(5);
+    let code6 = totp.generate_at(6);
+    assert!(totp.verify_at(&code0, 0, 0));
+    assert!(totp.verify_at(&code5, 0, 5));
+    assert!(!totp.verify_at(&code6, 0, 5));
+}
+
+#[test]
+fn base32_rejects_bad_padding_and_nonzero_trailing_bits() {
+    for bad in [
+        "MZXW6==",
+        "MZXW6=====",
+        "MZ=XW6==",
+        "A=======",
+        "========",
+        "AB======",
+    ] {
+        assert_eq!(base32::decode(bad), Err(RotpError::InvalidBase32), "{bad}");
+    }
+    assert_eq!(base32::decode("MZXW6YQ").unwrap(), b"foob".to_vec());
+}
+
+#[test]
+fn provisioning_uri_encodes_unicode_and_empty_fields() {
+    let totp = Totp::from_base32(RFC_SECRET_B32).unwrap();
+    let uri = totp.provisioning_uri("josé@example.test", "例");
+    assert!(
+        uri.starts_with("otpauth://totp/%E4%BE%8B:jos%C3%A9@example.test?secret="),
+        "uri was {uri}"
+    );
+    assert!(
+        uri.ends_with("&issuer=%E4%BE%8B&algorithm=SHA1&digits=6&period=30"),
+        "uri was {uri}"
+    );
+    let empty = totp.provisioning_uri("", "");
+    assert!(
+        empty.starts_with("otpauth://totp/:?secret="),
+        "uri was {empty}"
+    );
+    assert!(empty.contains("&issuer=&algorithm=SHA1&digits=6&period=30"));
+}

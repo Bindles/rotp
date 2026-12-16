@@ -63,13 +63,16 @@ assert!(hotp.verify("755224", 0));
 | `Algorithm` | `Sha1` (default), `Sha256`, `Sha512`. `as_str()` / `Display` give `SHA1` etc. |
 | `Totp::new(secret)` | Defaults: 6 digits, 30 s period, SHA-1. |
 | `Totp::from_base32(secret)` | Decode a Base32 secret, then `new`. |
-| `Totp::builder(secret)` | `.digits(6..=8)`, `.period(>= 1)`, `.algorithm(..)`, `.build() -> Result<Totp, RotpError>`. |
+| `Totp::builder(secret)` / `TotpBuilder` | Builder with `.digits(6..=8)`, `.period(>= 1)`, `.algorithm(..)`, `.build() -> Result<Totp, RotpError>`. |
+| `Totp::digits()`, `period()`, `algorithm()` | Read back the configured options. |
 | `Totp::generate_at(unix_seconds)` | Code for the 30 s (or custom) time step. |
 | `Totp::verify_at(code, unix_seconds, drift)` | Check `-drift..=+drift` steps; trims whitespace; constant-time compare; checks every window. |
 | `Totp::provisioning_uri(account, issuer)` | `otpauth://totp/...` URI. |
-| `Hotp::new` / `from_base32` / `builder` | Same options without a period. |
+| `Hotp::new` / `from_base32` / `builder` / `HotpBuilder` | Same options without a period. |
+| `Hotp::digits()`, `algorithm()` | Read back the configured options. |
 | `Hotp::generate(counter)` / `verify(code, counter)` | RFC 4226 counter-based codes. |
-| `RotpError` | `InvalidBase32`, `InvalidDigits(usize)`, `InvalidPeriod`. |
+| `Algorithm::as_str`, `Display` | `SHA1`, `SHA256` or `SHA512`; also used in provisioning URIs. |
+| `RotpError` | `InvalidBase32`, `InvalidDigits(usize)`, `InvalidPeriod` (implements `Error` and `Display`). |
 
 ## Behaviour notes
 
@@ -86,6 +89,9 @@ assert!(hotp.verify("755224", 0));
   `/ ? & = # ,` are percent-encoded. The `issuer` query value is encoded as a
   normal query component.
 - Round-trip guarantee: `base32::decode(&base32::encode(bytes)) == bytes`.
+- **Input validation.** `verify*` requires exactly `digits` ASCII decimal digits after trimming whitespace; non-ASCII digits and wrong lengths return `false`. Base32 decoding rejects misplaced padding, bad padding length and non-zero trailing bits.
+- **Drift window.** `Totp::verify_at` compares counters from `counter.saturating_sub(drift)` through `counter.saturating_add(drift)` (the lower bound never underflows). Every window is checked even after a match. Bound caller-supplied `drift` values because large drift ranges do more work linearly.
+- **Allowed empty fields.** Empty secrets, account names and issuer values are accepted; an empty issuer produces `otpauth://totp/:...?...&issuer=`. Non-ASCII label and issuer text is percent-encoded as UTF-8.
 
 ## Divergences and limits
 
@@ -105,9 +111,11 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 ```
 
-Covers RFC 4648 Base32 vectors, RFC 4226 HOTP counters 0-9, RFC 6238 TOTP
-vectors for SHA-1/SHA-256/SHA-512, drift window edges, builder validation,
-constant-time verify edge cases and provisioning URI escaping.
+Covers RFC 4648 Base32 vectors and padding/trailing-bit errors, RFC 4226 HOTP
+counters 0-9, RFC 6238 TOTP vectors for SHA-1/SHA-256/SHA-512, drift window
+edges at counter zero, builder validation and getters, algorithm display,
+non-ASCII digit rejection, wrong-length codes, constant-time verify edge cases,
+provisioning URI escaping and Unicode/empty fields, and all error messages.
 
 ## License
 
