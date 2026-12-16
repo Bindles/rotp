@@ -1,0 +1,19 @@
+[package]
+name = "rotp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Bindles"]
+description = "HOTP and TOTP one-time passwords shaped like the rotp gem: Base32 secrets, RFC 4226/6238 codes, drift windows and otpauth provisioning URIs."
+repository = "https://github.com/Bindles/rotp"
+homepage = "https://bindles-rust-ports-7k5h3q.freebuff.site/docs/rotp"
+readme = "README.md"
+keywords = ["rustports", "rust", "rails"]
+categories = ["development-tools"]
+
+[dependencies]
+hmac = { version = "0.12" }
+sha1 = { version = "0.10" }
+sha2 = { version = "0.10" }
+thiserror = { version = "2" }
